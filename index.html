@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tebak Gambar Gerak</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-20px); }
+    }
+    
+    @keyframes bounce {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+    
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.3; transform: scale(0.8); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+    
+    @keyframes confettiFall {
+      0% { transform: translateY(-100%) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100%) rotate(720deg); opacity: 0; }
+    }
+    
+    @keyframes scorePopup {
+      0% { transform: scale(0) rotate(-180deg); opacity: 0; }
+      50% { transform: scale(1.3) rotate(10deg); }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    
+    @keyframes loginPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+    
+    .animate-float {
+      animation: float 3s ease-in-out infinite;
+    }
+    
+    .animate-bounce-custom {
+      animation: bounce 2s ease-in-out infinite;
+    }
+    
+    .animate-spin-slow {
+      animation: spin 4s linear infinite;
+    }
+    
+    .animate-pulse-custom {
+      animation: pulse 2s ease-in-out infinite;
+    }
+    
+    .gradient-bg {
+      background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab, #f093fb, #f5576c, #feca57);
+      background-size: 400% 400%;
+      animation: gradientShift 8s ease infinite;
+    }
+    
+    .star {
+      position: absolute;
+      color: white;
+      font-size: 20px;
+      animation: twinkle 3s ease-in-out infinite;
+    }
+    
+    .confetti {
+      position: fixed;
+      font-size: 30px;
+      animation: confettiFall 3s linear forwards;
+      pointer-events: none;
+      z-index: 9999;
+    }
+    
+    .score-popup {
+      animation: scorePopup 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    }
+    
+    .glass-effect {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    
+    .login-card {
+      animation: loginPulse 2s ease-in-out infinite;
+    }
+    
+    .touch-manipulation {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    
+    input, textarea {
+      font-size: 16px !important;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="h-full w-full overflow-auto"></div>
+  <script>
+    const defaultConfig = {
+      game_title: "🧊 Tebak Gambar Gerak",
+      welcome_text: "Selamat Datang di Game Interaktif!",
+      instruction_text: "Perhatikan animasi di bawah ini. Apa yang digambarkan?",
+      transition_message: "Dari animasi ini, kita akan belajar lebih dalam lewat gim edukasi!",
+      background_color: "#0f172a",
+      card_color: "#1e293b",
+      primary_color: "#3b82f6",
+      text_color: "#f1f5f9",
+      accent_color: "#8b5cf6",
+      font_family: "system-ui",
+      font_size: 16
+    };
+
+    let currentRecords = [];
+    let isGameActive = false;
+    let currentAnimation = 0;
+    let currentPlayerName = '';
+    let currentPlayerScore = 0;
+    let isLoggedIn = false;
+
+    // Audio Context for Sound Effects
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSound(frequency, duration, type = 'sine') {
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      oscillator.frequency.value = frequency;
+      oscillator.type = type;
+      
+      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+      
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + duration);
+    }
+    
+    function playLoginSound() {
+      playSound(523.25, 0.15, 'sine');
+      setTimeout(() => playSound(659.25, 0.15, 'sine'), 150);
+      setTimeout(() => playSound(783.99, 0.3, 'sine'), 300);
+    }
+    
+    function playStartSound() {
+      playSound(440, 0.2, 'square');
+      setTimeout(() => playSound(554.37, 0.2, 'square'), 200);
+      setTimeout(() => playSound(659.25, 0.3, 'square'), 400);
+    }
+    
+    function playCorrectSound() {
+      playSound(523.25, 0.15, 'triangle');
+      setTimeout(() => playSound(659.25, 0.15, 'triangle'), 100);
+      setTimeout(() => playSound(783.99, 0.15, 'triangle'), 200);
+      setTimeout(() => playSound(1046.50, 0.3, 'triangle'), 300);
+    }
+    
+    function playNextSound() {
+      playSound(659.25, 0.2, 'sawtooth');
+      setTimeout(() => playSound(783.99, 0.2, 'sawtooth'), 200);
+    }
+    
+    function playFinishSound() {
+      const melody = [523.25, 587.33, 659.25, 783.99, 880, 1046.50];
+      melody.forEach((freq, index) => {
+        setTimeout(() => playSound(freq, 0.15, 'sine'), index * 100);
+      });
+    }
+
+    const animations = [
+      { id: 1, title: "Senang", emoji: "😊", animation: "bounce-custom" },
+      { id: 2, title: "Sedih", emoji: "😢", animation: "float" },
+      { id: 3, title: "Marah", emoji: "😡", animation: "pulse-custom" },
+      { id: 4, title: "Bahagia", emoji: "😄", animation: "bounce-custom" },
+      { id: 5, title: "Ketakutan", emoji: "😱", animation: "pulse-custom" },
+      { id: 6, title: "Jatuh Cinta", emoji: "😍", animation: "float" },
+      { id: 7, title: "Tertawa", emoji: "🤣", animation: "bounce-custom" },
+      { id: 8, title: "Menangis", emoji: "😭", animation: "float" },
+      { id: 9, title: "Terkejut", emoji: "😮", animation: "pulse-custom" },
+      { id: 10, title: "Keren", emoji: "😎", animation: "spin-slow" },
+      { id: 11, title: "Berpikir", emoji: "🤔", animation: "float" },
+      { id: 12, title: "Lelah", emoji: "😴", animation: "pulse-custom" },
+      { id: 13, title: "Sakit", emoji: "🤒", animation: "float" },
+      { id: 14, title: "Kesal", emoji: "😤", animation: "pulse-custom" },
+      { id: 15, title: "Malu", emoji: "😳", animation: "bounce-custom" },
+      { id: 16, title: "Bingung", emoji: "😕", animation: "spin-slow" },
+      { id: 17, title: "Tenang", emoji: "😌", animation: "float" },
+      { id: 18, title: "Gila", emoji: "🤪", animation: "spin-slow" },
+      { id: 19, title: "Pusing", emoji: "😵", animation: "spin-slow" },
+      { id: 20, title: "Menyeringai", emoji: "😏", animation: "bounce-custom" }
+    ];
+
+    const dataHandler = {
+      onDataChanged(data) {
+        currentRecords = data;
+        renderApp();
+      }
+    };
+
+    async function initializeApp() {
+      const result = await window.dataSdk.init(dataHandler);
+      if (!result.isOk) {
+        console.error("Failed to initialize data SDK");
+      }
+    }
+
+    function createStars() {
+      let starsHTML = '';
+      for (let i = 0; i < 50; i++) {
+        const left = Math.random() * 100;
+        const top = Math.random() * 100;
+        const delay = Math.random() * 3;
+        const duration = 2 + Math.random() * 2;
+        starsHTML += `<div class="star" style="left: ${left}%; top: ${top}%; animation-delay: ${delay}s; animation-duration: ${duration}s;">✨</div>`;
+      }
+      return starsHTML;
+    }
+
+    function createConfetti() {
+      const emojis = ['🎉', '🎊', '⭐', '✨', '🌟', '💫', '🎆', '🎇'];
+      for (let i = 0; i < 30; i++) {
+        const confetti = document.createElement('div');
+        confetti.className = 'confetti';
+        confetti.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+        confetti.style.left = Math.random() * 100 + '%';
+        confetti.style.animationDelay = Math.random() * 0.5 + 's';
+        document.body.appendChild(confetti);
+        setTimeout(() => confetti.remove(), 3000);
+      }
+    }
+
+    function showScorePopup(points) {
+      const popup = document.createElement('div');
+      popup.className = 'fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-8xl font-bold score-popup z-50';
+      popup.style.color = '#ffd700';
+      popup.style.textShadow = '0 0 20px rgba(255,215,0,0.8), 0 0 40px rgba(255,215,0,0.6)';
+      popup.textContent = `+${points} 🎯`;
+      document.body.appendChild(popup);
+      setTimeout(() => popup.remove(), 1500);
+    }
+
+    function renderApp() {
+      const config = window.elementSdk?.config || defaultConfig;
+      const app = document.getElementById('app');
+      
+      const currentAnim = animations[currentAnimation];
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+      
+      // Login Screen
+      if (!isLoggedIn) {
+        app.innerHTML = `
+          <div class="h-full w-full gradient-bg relative overflow-hidden" style="font-family: ${customFont}, ${baseFontStack};">
+            ${createStars()}
+            
+            <div class="h-full flex items-center justify-center px-6">
+              <div class="glass-effect rounded-3xl p-12 max-w-md w-full text-center login-card" style="box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+                
+                <div class="text-8xl mb-6 animate-bounce-custom">🎮</div>
+                
+                <h1 class="font-bold mb-4" style="color: white; font-size: ${baseSize * 2.5}px; text-shadow: 0 4px 10px rgba(0,0,0,0.5);">
+                  ${config.welcome_text || defaultConfig.welcome_text}
+                </h1>
+                
+                <p class="mb-8" style="color: white; opacity: 0.95; font-size: ${baseSize * 1.2}px;">
+                  ${config.game_title || defaultConfig.game_title}
+                </p>
+                
+                <form id="loginForm" class="space-y-6">
+                  <div>
+                    <label for="playerNameInput" class="block mb-4 font-bold text-left" style="color: white; font-size: ${baseSize * 1.3}px;">
+                      👤 Masukkan Nama Anda:
+                    </label>
+                    <input type="text" id="playerNameInput" required autocomplete="off"
+                      class="w-full px-8 py-6 rounded-2xl border-4 transition-all text-center font-bold touch-manipulation"
+                      style="background: rgba(255,255,255,0.95); color: #1e293b; border: 4px solid white; font-size: ${baseSize * 1.5}px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); min-height: 70px;"
+                      placeholder="Nama Peserta">
+                  </div>
+                  
+                  <button type="submit" id="loginBtn"
+                    class="w-full px-8 py-6 rounded-2xl font-bold transition-all transform active:scale-95 touch-manipulation"
+                    style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-size: ${baseSize * 1.5}px; box-shadow: 0 10px 25px rgba(102,126,234,0.5); min-height: 70px;">
+                    🚀 Mulai Petualangan!
+                  </button>
+                </form>
+                
+                <div class="mt-6 text-6xl">
+                  <span class="animate-pulse-custom">🎵</span>
+                  <span class="animate-float">🎶</span>
+                  <span class="animate-pulse-custom">🎵</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        
+        attachLoginListeners();
+        return;
+      }
+      
+      // Main Game Screen
+      app.innerHTML = `
+        <div class="h-full w-full gradient-bg relative overflow-hidden" style="font-family: ${customFont}, ${baseFontStack};">
+          ${createStars()}
+          
+          <div class="max-w-4xl mx-auto px-6 py-8 h-full flex flex-col relative z-10">
+            
+            <!-- Header with Score -->
+            <div class="text-center mb-6">
+              <div class="glass-effect rounded-2xl p-6 mb-4" style="box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
+                <h1 class="font-bold mb-2" style="color: white; font-size: ${baseSize * 2}px; text-shadow: 0 2px 10px rgba(0,0,0,0.5);">
+                  ${config.game_title || defaultConfig.game_title}
+                </h1>
+                <div class="flex items-center justify-center gap-6 mt-4">
+                  <div class="text-center">
+                    <p style="color: white; opacity: 0.9; font-size: ${baseSize * 0.9}px;">👤 Pemain</p>
+                    <p class="font-bold" style="color: #ffd700; font-size: ${baseSize * 1.3}px;">${currentPlayerName}</p>
+                  </div>
+                  <div class="text-center">
+                    <p style="color: white; opacity: 0.9; font-size: ${baseSize * 0.9}px;">🏆 Skor Total</p>
+                    <p class="font-bold" style="color: #ffd700; font-size: ${baseSize * 2}px;">${currentPlayerScore}</p>
+                  </div>
+                </div>
+              </div>
+              <p class="mb-4" style="color: white; opacity: 0.95; font-size: ${baseSize * 1.1}px; text-shadow: 0 2px 5px rgba(0,0,0,0.5);">
+                ${config.instruction_text || defaultConfig.instruction_text}
+              </p>
+            </div>
+
+            <!-- Animation Display -->
+            <div class="glass-effect rounded-3xl p-10 mb-6 text-center" style="box-shadow: 0 15px 40px rgba(0,0,0,0.4);">
+              <div class="text-9xl mb-4 animate-${currentAnim.animation}">
+                ${currentAnim.emoji}
+              </div>
+              ${!isGameActive ? `
+                <p class="font-bold mb-4" style="color: white; font-size: ${baseSize * 1.5}px; text-shadow: 0 2px 8px rgba(0,0,0,0.5);">
+                  ${currentAnim.title}
+                </p>
+              ` : ''}
+            </div>
+
+            ${!isGameActive ? `
+              <!-- Start Game -->
+              <div class="text-center mb-6">
+                <button id="startBtn" class="px-10 py-6 rounded-2xl font-bold transition-all transform active:scale-95 touch-manipulation" 
+                  style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; font-size: ${baseSize * 1.5}px; box-shadow: 0 10px 30px rgba(245,87,108,0.5); min-height: 70px;">
+                  🎮 Mulai Permainan
+                </button>
+              </div>
+            ` : `
+              <!-- Answer Buttons -->
+              <div class="glass-effect rounded-2xl p-6 mb-6" style="box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
+                <h3 class="font-bold mb-6 text-center" style="color: white; font-size: ${baseSize * 1.3}px;">
+                  💭 Pilih Emoji yang Sesuai:
+                </h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" id="emojiButtons">
+                  ${animations.map(anim => `
+                    <button type="button" class="emoji-choice-btn p-6 rounded-2xl font-bold transition-all transform active:scale-95 hover:scale-105 touch-manipulation"
+                      data-title="${anim.title}"
+                      style="background: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.1) 100%); color: white; font-size: ${baseSize * 0.9}px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); min-height: 120px; border: 3px solid rgba(255,255,255,0.3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+                      <span style="font-size: ${baseSize * 3}px;">${anim.emoji}</span>
+                      <span style="font-size: ${baseSize * 1}px; opacity: 0.9;">${anim.title}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `}
+
+            <!-- Leaderboard -->
+            ${currentRecords.length > 0 ? `
+              <div class="glass-effect rounded-2xl p-6 mb-6" style="box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
+                <h2 class="font-bold mb-4 text-center" style="color: white; font-size: ${baseSize * 1.5}px;">
+                  📊 Papan Skor
+                </h2>
+                <div class="space-y-3 max-h-64 overflow-y-auto">
+                  ${currentRecords
+                    .sort((a, b) => b.points - a.points)
+                    .map((record, index) => `
+                      <div class="flex items-center justify-between p-4 rounded-xl glass-effect" 
+                        style="box-shadow: 0 5px 15px rgba(0,0,0,0.2);">
+                        <div class="flex items-center gap-4">
+                          <span class="text-3xl">
+                            ${index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '🎯'}
+                          </span>
+                          <div>
+                            <p class="font-bold" style="color: white; font-size: ${baseSize * 1.1}px;">
+                              ${record.player_name}
+                            </p>
+                            <p style="color: white; opacity: 0.8; font-size: ${baseSize * 0.85}px;">
+                              ${record.answer}
+                            </p>
+                          </div>
+                        </div>
+                        <span class="font-bold px-5 py-3 rounded-xl" 
+                          style="background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%); color: #1e293b; font-size: ${baseSize * 1.2}px; box-shadow: 0 5px 15px rgba(255,215,0,0.4);">
+                          ${record.points} 🎯
+                        </span>
+                      </div>
+                    `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${isGameActive ? `
+              <!-- Next/Finish Buttons -->
+              <div class="flex gap-4 mb-6">
+                <button id="nextBtn" class="flex-1 px-6 py-6 rounded-2xl font-bold transition-all transform active:scale-95 touch-manipulation"
+                  style="background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); color: white; font-size: ${baseSize * 1.3}px; box-shadow: 0 8px 20px rgba(59,130,246,0.5); min-height: 70px;">
+                  ⏭️ Lanjut
+                </button>
+                <button id="finishBtn" class="flex-1 px-6 py-6 rounded-2xl font-bold transition-all transform active:scale-95 touch-manipulation"
+                  style="background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); color: white; font-size: ${baseSize * 1.3}px; box-shadow: 0 8px 20px rgba(139,92,246,0.5); min-height: 70px;">
+                  🏁 Selesai
+                </button>
+              </div>
+            ` : ''}
+
+            ${!isGameActive && currentRecords.length > 0 ? `
+              <!-- Transition Message -->
+              <div class="glass-effect rounded-2xl p-8 text-center" style="background: linear-gradient(135deg, rgba(139,92,246,0.3) 0%, rgba(124,58,237,0.3) 100%); box-shadow: 0 10px 30px rgba(139,92,246,0.5);">
+                <p class="font-bold mb-4" style="color: white; font-size: ${baseSize * 1.4}px; text-shadow: 0 2px 10px rgba(0,0,0,0.5);">
+                  🎉 ${config.transition_message || defaultConfig.transition_message}
+                </p>
+                <div class="text-5xl">
+                  <span class="animate-bounce-custom inline-block">🎊</span>
+                  <span class="animate-pulse-custom inline-block">✨</span>
+                  <span class="animate-float inline-block">🌟</span>
+                </div>
+              </div>
+            ` : ''}
+
+          </div>
+        </div>
+      `;
+
+      attachEventListeners();
+    }
+
+    function attachLoginListeners() {
+      const loginForm = document.getElementById('loginForm');
+      
+      if (loginForm) {
+        loginForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('playerNameInput').value.trim();
+          if (name) {
+            currentPlayerName = name;
+            isLoggedIn = true;
+            playLoginSound();
+            createConfetti();
+            renderApp();
+          }
+        });
+      }
+    }
+
+    function attachEventListeners() {
+      const startBtn = document.getElementById('startBtn');
+      const emojiButtons = document.querySelectorAll('.emoji-choice-btn');
+      const nextBtn = document.getElementById('nextBtn');
+      const finishBtn = document.getElementById('finishBtn');
+
+      if (startBtn) {
+        startBtn.addEventListener('click', () => {
+          isGameActive = true;
+          playStartSound();
+          renderApp();
+        });
+      }
+
+      // Emoji choice buttons
+      if (emojiButtons.length > 0) {
+        emojiButtons.forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            if (currentRecords.length >= 999) {
+              showToast('Batas maksimum 999 jawaban tercapai!', 'error');
+              return;
+            }
+
+            const clickedBtn = e.currentTarget;
+            const playerAnswer = clickedBtn.getAttribute('data-title');
+            
+            // Disable all buttons during submission
+            emojiButtons.forEach(b => b.disabled = true);
+            clickedBtn.style.opacity = '0.5';
+            clickedBtn.innerHTML = `<span style="font-size: ${(window.elementSdk?.config?.font_size || defaultConfig.font_size) * 3}px;">⏳</span><span style="font-size: ${(window.elementSdk?.config?.font_size || defaultConfig.font_size) * 1}px;">Mengirim...</span>`;
+
+            const points = calculatePoints(playerAnswer, animations[currentAnimation].title);
+            currentPlayerScore += points;
+
+            const result = await window.dataSdk.create({
+              id: Date.now().toString(),
+              player_name: currentPlayerName,
+              answer: playerAnswer,
+              points: points,
+              timestamp: new Date().toISOString()
+            });
+
+            if (result.isOk) {
+              playCorrectSound();
+              createConfetti();
+              showScorePopup(points);
+              showToast(`Jawaban benar! Poin: ${points}`, 'success');
+              
+              // Otomatis pindah ke emoji berikutnya setelah 1.5 detik
+              setTimeout(() => {
+                currentAnimation = (currentAnimation + 1) % animations.length;
+                playNextSound();
+                renderApp();
+              }, 1500);
+            } else {
+              showToast('Gagal mengirim jawaban. Silakan coba lagi.', 'error');
+              emojiButtons.forEach(b => b.disabled = false);
+              clickedBtn.style.opacity = '1';
+              renderApp();
+            }
+          });
+        });
+      }
+
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          currentAnimation = (currentAnimation + 1) % animations.length;
+          playNextSound();
+          renderApp();
+        });
+      }
+
+      if (finishBtn) {
+        finishBtn.addEventListener('click', () => {
+          isGameActive = false;
+          playFinishSound();
+          createConfetti();
+          
+          // Generate certificate after game ends
+          setTimeout(() => {
+            showCertificate();
+          }, 500);
+          
+          renderApp();
+        });
+      }
+    }
+    
+    function showCertificate() {
+      const config = window.elementSdk?.config || defaultConfig;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+      
+      const totalQuestions = currentRecords.filter(r => r.player_name === currentPlayerName).length;
+      const avgScore = totalQuestions > 0 ? Math.round(currentPlayerScore / totalQuestions) : 0;
+      const percentage = Math.round((avgScore / 10) * 100);
+      
+      let grade = '';
+      let gradeEmoji = '';
+      if (percentage >= 90) { grade = 'A - Sangat Baik'; gradeEmoji = '🌟'; }
+      else if (percentage >= 80) { grade = 'B - Baik'; gradeEmoji = '⭐'; }
+      else if (percentage >= 70) { grade = 'C - Cukup'; gradeEmoji = '✨'; }
+      else { grade = 'D - Perlu Latihan'; gradeEmoji = '💪'; }
+      
+      const certificateHTML = `
+        <div id="certificateModal" class="fixed inset-0 flex items-center justify-center z-50 px-4 overflow-auto" style="background: rgba(0,0,0,0.8); font-family: ${customFont}, ${baseFontStack};">
+          <div class="glass-effect rounded-3xl p-8 max-w-2xl w-full text-center relative my-8" style="background: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(240,240,255,0.95) 100%); box-shadow: 0 20px 60px rgba(0,0,0,0.5); border: 4px solid gold;">
+            
+            <!-- Certificate Border Decoration -->
+            <div class="absolute top-4 left-4 text-4xl">🎓</div>
+            <div class="absolute top-4 right-4 text-4xl">🎓</div>
+            <div class="absolute bottom-4 left-4 text-4xl">🏆</div>
+            <div class="absolute bottom-4 right-4 text-4xl">🏆</div>
+            
+            <div class="mb-6">
+              <div class="text-6xl mb-4 animate-bounce-custom">🎖️</div>
+              <h1 class="font-bold mb-2" style="color: #1e293b; font-size: ${baseSize * 2.5}px;">
+                SERTIFIKAT PENGHARGAAN
+              </h1>
+              <p style="color: #64748b; font-size: ${baseSize * 1.1}px;">Ice Breaking - Tebak Gambar Gerak</p>
+            </div>
+            
+            <div class="mb-6 py-4 px-6 rounded-2xl" style="background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);">
+              <p style="color: #1e293b; font-size: ${baseSize * 1}px; margin-bottom: 8px;">Diberikan kepada:</p>
+              <p class="font-bold" style="color: #1e293b; font-size: ${baseSize * 2}px;">${currentPlayerName}</p>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6">
+              <div class="glass-effect rounded-xl p-4" style="background: rgba(59,130,246,0.1);">
+                <p style="color: #64748b; font-size: ${baseSize * 0.9}px;">Total Skor</p>
+                <p class="font-bold" style="color: #3b82f6; font-size: ${baseSize * 2}px;">${currentPlayerScore}</p>
+              </div>
+              <div class="glass-effect rounded-xl p-4" style="background: rgba(139,92,246,0.1);">
+                <p style="color: #64748b; font-size: ${baseSize * 0.9}px;">Soal Dijawab</p>
+                <p class="font-bold" style="color: #8b5cf6; font-size: ${baseSize * 2}px;">${totalQuestions}</p>
+              </div>
+              <div class="glass-effect rounded-xl p-4" style="background: rgba(16,185,129,0.1);">
+                <p style="color: #64748b; font-size: ${baseSize * 0.9}px;">Rata-rata</p>
+                <p class="font-bold" style="color: #10b981; font-size: ${baseSize * 2}px;">${avgScore}/10</p>
+              </div>
+              <div class="glass-effect rounded-xl p-4" style="background: rgba(245,158,11,0.1);">
+                <p style="color: #64748b; font-size: ${baseSize * 0.9}px;">Persentase</p>
+                <p class="font-bold" style="color: #f59e0b; font-size: ${baseSize * 2}px;">${percentage}%</p>
+              </div>
+            </div>
+            
+            <div class="mb-6 py-6 px-6 rounded-2xl" style="background: linear-gradient(135deg, rgba(139,92,246,0.2) 0%, rgba(124,58,237,0.2) 100%); border: 3px dashed #8b5cf6;">
+              <div class="text-5xl mb-3">${gradeEmoji}</div>
+              <p style="color: #64748b; font-size: ${baseSize * 1}px; margin-bottom: 8px;">Nilai Akhir</p>
+              <p class="font-bold" style="color: #8b5cf6; font-size: ${baseSize * 2.5}px;">${grade}</p>
+            </div>
+            
+            <div class="mb-6 p-4 rounded-xl" style="background: rgba(100,116,139,0.1);">
+              <p class="font-bold mb-2" style="color: #1e293b; font-size: ${baseSize * 1.2}px;">📚 Tentang Ice Breaking</p>
+              <p style="color: #64748b; font-size: ${baseSize * 0.95}px; line-height: 1.6; text-align: left;">
+                Ice breaking adalah aktivitas interaktif yang dirancang untuk mencairkan suasana, 
+                meningkatkan konsentrasi, dan membangun komunikasi yang lebih baik dalam kelompok. 
+                Game ini melatih kreativitas, kecepatan berpikir, dan kemampuan mengenali emosi 
+                melalui ekspresi visual yang menyenangkan!
+              </p>
+            </div>
+            
+            <div class="flex gap-4">
+              <button id="downloadCertBtn" class="flex-1 px-6 py-4 rounded-xl font-bold transition-all transform active:scale-95 touch-manipulation"
+                style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; font-size: ${baseSize * 1.2}px; box-shadow: 0 8px 20px rgba(16,185,129,0.5); min-height: 60px;">
+                📥 Simpan Sertifikat
+              </button>
+              <button id="closeCertBtn" class="flex-1 px-6 py-4 rounded-xl font-bold transition-all transform active:scale-95 touch-manipulation"
+                style="background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); color: white; font-size: ${baseSize * 1.2}px; box-shadow: 0 8px 20px rgba(59,130,246,0.5); min-height: 60px;">
+                ✖️ Tutup
+              </button>
+            </div>
+            
+            <div class="mt-6">
+              <p style="color: #94a3b8; font-size: ${baseSize * 0.85}px;">
+                Tanggal: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
+              </p>
+            </div>
+          </div>
+        </div>
+      `;
+      
+      document.body.insertAdjacentHTML('beforeend', certificateHTML);
+      
+      const closeCertBtn = document.getElementById('closeCertBtn');
+      const downloadCertBtn = document.getElementById('downloadCertBtn');
+      const modal = document.getElementById('certificateModal');
+      
+      closeCertBtn.addEventListener('click', () => {
+        modal.remove();
+      });
+      
+      downloadCertBtn.addEventListener('click', () => {
+        // Create text version for download
+        const certText = `
+═══════════════════════════════════════════
+     🎖️ SERTIFIKAT PENGHARGAAN 🎖️
+═══════════════════════════════════════════
+
+       Ice Breaking - Tebak Gambar Gerak
+
+───────────────────────────────────────────
+         Diberikan kepada:
+         ${currentPlayerName}
+───────────────────────────────────────────
+
+📊 HASIL PENCAPAIAN:
+   • Total Skor: ${currentPlayerScore}
+   • Soal Dijawab: ${totalQuestions}
+   • Rata-rata: ${avgScore}/10
+   • Persentase: ${percentage}%
+   • Nilai: ${grade} ${gradeEmoji}
+
+📚 TENTANG ICE BREAKING:
+Ice breaking adalah aktivitas interaktif 
+yang dirancang untuk mencairkan suasana, 
+meningkatkan konsentrasi, dan membangun 
+komunikasi yang lebih baik dalam kelompok.
+
+Game ini melatih kreativitas, kecepatan 
+berpikir, dan kemampuan mengenali emosi!
+
+───────────────────────────────────────────
+Tanggal: ${new Date().toLocaleDateString('id-ID')}
+═══════════════════════════════════════════
+        `;
+        
+        const blob = new Blob([certText], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Sertifikat_${currentPlayerName.replace(/\s/g, '_')}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        showToast('Sertifikat berhasil disimpan!', 'success');
+      });
+    }
+
+    function calculatePoints(answer, correctAnswer) {
+      const normalizedAnswer = answer.toLowerCase().trim();
+      const normalizedCorrect = correctAnswer.toLowerCase().trim();
+      
+      if (normalizedAnswer === normalizedCorrect) return 10;
+      if (normalizedAnswer.includes(normalizedCorrect) || normalizedCorrect.includes(normalizedAnswer)) return 7;
+      
+      const words = normalizedCorrect.split(' ');
+      for (let word of words) {
+        if (normalizedAnswer.includes(word)) return 5;
+      }
+      
+      return 3;
+    }
+
+    function showToast(message, type = 'success') {
+      const toast = document.createElement('div');
+      const bgColor = type === 'success' ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+      toast.className = 'fixed top-4 right-4 px-8 py-4 rounded-xl font-bold shadow-2xl transition-all z-50 glass-effect';
+      toast.style.background = bgColor;
+      toast.style.color = 'white';
+      toast.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    async function onConfigChange(config) {
+      renderApp();
+    }
+
+    async function initElementSdk() {
+      if (window.elementSdk) {
+        await window.elementSdk.init({
+          defaultConfig,
+          onConfigChange,
+          mapToCapabilities: (config) => ({
+            recolorables: [
+              {
+                get: () => config.background_color || defaultConfig.background_color,
+                set: (value) => {
+                  config.background_color = value;
+                  window.elementSdk.setConfig({ background_color: value });
+                }
+              },
+              {
+                get: () => config.card_color || defaultConfig.card_color,
+                set: (value) => {
+                  config.card_color = value;
+                  window.elementSdk.setConfig({ card_color: value });
+                }
+              },
+              {
+                get: () => config.text_color || defaultConfig.text_color,
+                set: (value) => {
+                  config.text_color = value;
+                  window.elementSdk.setConfig({ text_color: value });
+                }
+              },
+              {
+                get: () => config.primary_color || defaultConfig.primary_color,
+                set: (value) => {
+                  config.primary_color = value;
+                  window.elementSdk.setConfig({ primary_color: value });
+                }
+              },
+              {
+                get: () => config.accent_color || defaultConfig.accent_color,
+                set: (value) => {
+                  config.accent_color = value;
+                  window.elementSdk.setConfig({ accent_color: value });
+                }
+              }
+            ],
+            borderables: [],
+            fontEditable: {
+              get: () => config.font_family || defaultConfig.font_family,
+              set: (value) => {
+                config.font_family = value;
+                window.elementSdk.setConfig({ font_family: value });
+              }
+            },
+            fontSizeable: {
+              get: () => config.font_size || defaultConfig.font_size,
+              set: (value) => {
+                config.font_size = value;
+                window.elementSdk.setConfig({ font_size: value });
+              }
+            }
+          }),
+          mapToEditPanelValues: (config) => new Map([
+            ["game_title", config.game_title || defaultConfig.game_title],
+            ["welcome_text", config.welcome_text || defaultConfig.welcome_text],
+            ["instruction_text", config.instruction_text || defaultConfig.instruction_text],
+            ["transition_message", config.transition_message || defaultConfig.transition_message]
+          ])
+        });
+      }
+    }
+
+    initElementSdk();
+    initializeApp();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9b7736bae3633bdd',t:'MTc2NzMyNTAwNC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
